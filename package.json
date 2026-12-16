@@ -1,0 +1,35 @@
+{
+  "name": "cork-bus-trend-tracker",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "node --test",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts",
+    "db:maintain": "node --env-file-if-exists=.env.local scripts/maintain.ts",
+    "collect": "node --env-file-if-exists=.env.local scripts/collect.ts"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "csv-parse": "^7.0.3",
+    "gtfs-realtime-bindings": "^2.2.0",
+    "maplibre-gl": "^6.22.0",
+    "vue": "^3.5.47",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/adm-zip": "^0.5.8",
+    "@types/node": "^26.6.12",
+    "@types/yauzl": "^3.4.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/tsconfig": "^0.9.1",
+    "adm-zip": "^0.6.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.3",
+    "vue-tsc": "^3.4.1"
+  }
+}
