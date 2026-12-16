@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "node --test",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts",
+    "db:import-static": "node --env-file-if-exists=.env.local scripts/import-static-gtfs.ts",
     "db:maintain": "node --env-file-if-exists=.env.local scripts/maintain.ts",
     "collect": "node --env-file-if-exists=.env.local scripts/collect.ts"
   },

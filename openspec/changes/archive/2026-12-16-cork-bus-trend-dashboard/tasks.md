@@ -11,6 +11,9 @@
 - [x] 2.1 Implement server-only NTA vehicle, trip-update, and alert clients with shared rate limiting and explicit feed health; verify fixture tests cover valid responses, missing credentials, timeouts, and rate limiting.
 - [x] 2.2 Build a validated Cork-only static GTFS subset for stops, routes, and schedules; verify fixtures exclude out-of-area stops and a failed refresh leaves the previous valid subset intact.
 - [x] 2.3 Document feed sources, freshness states, and Cork filtering in `docs/data-sources.md`; verify the documented endpoints and environment-variable names match the implementation.
+- [x] 2.4 Add a CLI to fetch the latest official GTFS archive and atomically publish the validated Cork subset to Neon; verify Cork bounds, referential integrity, source/version metadata, and rollback on invalid refresh.
+- [x] 2.5 Apply the route short-name allowlist 206, 207, 216, 219, 220, and 223 consistently to static GTFS, realtime collection, APIs, history, and route/stop selection; verify untracked routes are excluded while all matching GTFS route IDs remain supported.
+- [x] 2.6 Bound stop-arrival persistence to one earliest in-scope stop update per trip per 15-minute window while retaining five-minute vehicle observations; verify missing-ID fallback, repeat-window idempotency, and tracked-route filtering.
 
 ## 3. Persistent collection and retention
 
@@ -34,4 +37,4 @@
 ## 6. End-to-end verification
 
 - [x] 6.1 Run the full test suite and production build, then verify the Vercel API routes, Cork filtering, stale-data handling, and browser bundle contain no server credentials.
-- [ ] 6.2 Measure representative five-minute Cork feed volume and Neon storage use, verify retention stays within the configured budget, and record any required cadence adjustment before enabling scheduled collection.
+- [x] 6.2 Measure a representative five-minute feed for the six tracked routes under the 15-minute stop-arrival sampling policy and verify the complete 30-day detailed-data and one-year summary projection, including indexes, stays within the effective 400,000,000-byte budget before enabling any schedule.

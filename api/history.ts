@@ -1,6 +1,7 @@
 import { getFeedFreshness } from '../src/lib/freshness.ts'
 import { getDatabasePool } from '../server/db/pool.ts'
 import { corkServiceBounds, isInsideCorkServiceArea } from '../server/nta/cork-boundary.ts'
+import { trackedRouteShortNames } from '../server/nta/tracked-routes.ts'
 import {
   requestParameter,
   type ApiDatabase,
@@ -70,6 +71,9 @@ export function createHistoryHandler({
            FROM vehicle_observations
            WHERE vehicle_key = $1 AND observed_at >= $2 AND observed_at <= $3
              AND latitude BETWEEN $4 AND $5 AND longitude BETWEEN $6 AND $7
+             AND route_id IN (
+               SELECT route_id FROM static_routes WHERE short_name = ANY($8::text[])
+             )
            ORDER BY observed_at DESC LIMIT ${maxPoints + 1}`,
           [
             id,
@@ -79,6 +83,7 @@ export function createHistoryHandler({
             corkServiceBounds.north,
             corkServiceBounds.west,
             corkServiceBounds.east,
+            trackedRouteShortNames,
           ],
         )
         const summaries =
@@ -92,10 +97,13 @@ export function createHistoryHandler({
                    NULL::double precision AS latitude, NULL::double precision AS longitude
                  FROM daily_bus_summaries
                  WHERE vehicle_key = $1
+                   AND route_id IN (
+                     SELECT route_id FROM static_routes WHERE short_name = ANY($4::text[])
+                   )
                    AND service_date >= ($2::timestamptz AT TIME ZONE 'Europe/Dublin')::date
                    AND service_date < ($3::timestamptz AT TIME ZONE 'Europe/Dublin')::date
                  ORDER BY service_date DESC LIMIT ${maxPoints + 1}`,
-                [id, from, detailCutoff],
+                [id, from, detailCutoff, trackedRouteShortNames],
               )
             : { rows: [] }
         result = { rows: [...detail.rows, ...summaries.rows] }
@@ -104,6 +112,14 @@ export function createHistoryHandler({
           `SELECT stop_id, latitude, longitude FROM static_stops
            WHERE stop_id = $1
              AND latitude BETWEEN $2 AND $3 AND longitude BETWEEN $4 AND $5
+             AND EXISTS (
+               SELECT 1
+               FROM static_stop_times AS times
+               JOIN static_trips AS trips ON trips.trip_id = times.trip_id
+               JOIN static_routes AS routes ON routes.route_id = trips.route_id
+               WHERE times.stop_id = static_stops.stop_id
+                 AND routes.short_name = ANY($6::text[])
+             )
            LIMIT 1`,
           [
             id,
@@ -111,6 +127,7 @@ export function createHistoryHandler({
             corkServiceBounds.north,
             corkServiceBounds.west,
             corkServiceBounds.east,
+            trackedRouteShortNames,
           ],
         )
         const stop = stopResult.rows.find((row) =>
@@ -124,11 +141,15 @@ export function createHistoryHandler({
                   delay_seconds AS p90_delay_seconds, NULL::double precision AS speed_mps
            FROM stop_arrivals
            WHERE stop_id = $1 AND observed_at >= $2 AND observed_at <= $3
+             AND route_id IN (
+               SELECT route_id FROM static_routes WHERE short_name = ANY($4::text[])
+             )
            ORDER BY observed_at DESC LIMIT ${maxPoints + 1}`,
           [
             id,
             range === '1y' && detailCutoff > from ? detailCutoff : from,
             currentTime.toISOString(),
+            trackedRouteShortNames,
           ],
         )
         const summaries =
@@ -141,10 +162,13 @@ export function createHistoryHandler({
                    NULL::double precision AS speed_mps
                  FROM daily_stop_summaries
                  WHERE stop_id = $1
+                   AND route_id IN (
+                     SELECT route_id FROM static_routes WHERE short_name = ANY($4::text[])
+                   )
                    AND service_date >= ($2::timestamptz AT TIME ZONE 'Europe/Dublin')::date
                    AND service_date < ($3::timestamptz AT TIME ZONE 'Europe/Dublin')::date
                  ORDER BY service_date DESC LIMIT ${maxPoints + 1}`,
-                [id, from, detailCutoff],
+                [id, from, detailCutoff, trackedRouteShortNames],
               )
             : { rows: [] }
         result = { rows: [...detail.rows, ...summaries.rows] }

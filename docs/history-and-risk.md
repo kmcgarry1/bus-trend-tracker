@@ -1,6 +1,6 @@
 # History and delay-risk APIs
 
-These read-only Vercel functions query the Cork-scoped database. All timestamps are ISO 8601. Requests outside the supported range, unknown stops/routes, or unavailable database access return an explicit `4xx` or `503` response rather than an empty success.
+These read-only Vercel functions query the Cork-scoped database for routes 206, 207, 216, 219, 220, and 223 and their served stops. All timestamps are ISO 8601. Requests outside the supported range, unknown or untracked stops/routes, or unavailable database access return an explicit `4xx` or `503` response rather than an empty success.
 
 ## Current snapshot
 
@@ -24,6 +24,8 @@ Parameters:
 | `range` | `24h`, `7d`, `30d`, or `1y` | `7d` |
 
 The response contains the selected entity and range, `from`/`to`, freshness, and points with `timestamp`, `granularity`, `routeId`, and `sampleCount`. Bus points may include speed and schedule-deviation aggregates; stop points include observed delay aggregates. `coverage.sampleCount` is the number of source records represented by returned points, and `coverage.truncated` indicates that the 1,000-point response cap was reached. Long-range requests use daily summaries for older service days and detailed observations for recent history; summary dates use the `Europe/Dublin` service date.
+
+Vehicle observations are captured in five-minute windows. Stop-arrival detail is sampled at most once per trip (or fallback vehicle/feed entity) per 15-minute window, so stop history is intentionally sparser; use `coverage.sampleCount` and the selected range when comparing trends.
 
 ## Delay-risk estimate
 

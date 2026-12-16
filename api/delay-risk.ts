@@ -3,6 +3,7 @@ import { type ApiDatabase, type ApiRequest, type ApiResponse } from '../server/a
 import { getDatabasePool } from '../server/db/pool.ts'
 import { assessDelayRisk } from '../server/insights/delay-risk.ts'
 import { corkServiceBounds } from '../server/nta/cork-boundary.ts'
+import { trackedRouteShortNames } from '../server/nta/tracked-routes.ts'
 
 interface DelayRiskHandlerDependencies {
   getDatabase?: () => ApiDatabase
@@ -59,22 +60,34 @@ export function createDelayRiskHandler({
       const routeValidation =
         routeId === undefined
           ? { rows: [] }
-          : await database.query('SELECT route_id FROM static_routes WHERE route_id = $1 LIMIT 1', [
-              routeId,
-            ])
+          : await database.query(
+              `SELECT route_id FROM static_routes
+               WHERE route_id = $1 AND short_name = ANY($2::text[]) LIMIT 1`,
+              [routeId, trackedRouteShortNames],
+            )
       const stopValidation =
         stopId === undefined
           ? { rows: [] }
           : await database.query(
               `SELECT stop_id FROM static_stops
                WHERE stop_id = $1
-                 AND latitude BETWEEN $2 AND $3 AND longitude BETWEEN $4 AND $5 LIMIT 1`,
+                 AND latitude BETWEEN $2 AND $3 AND longitude BETWEEN $4 AND $5
+                 AND EXISTS (
+                   SELECT 1
+                   FROM static_stop_times AS times
+                   JOIN static_trips AS trips ON trips.trip_id = times.trip_id
+                   JOIN static_routes AS routes ON routes.route_id = trips.route_id
+                   WHERE times.stop_id = static_stops.stop_id
+                     AND routes.short_name = ANY($6::text[])
+                 )
+               LIMIT 1`,
               [
                 stopId,
                 corkServiceBounds.south,
                 corkServiceBounds.north,
                 corkServiceBounds.west,
                 corkServiceBounds.east,
+                trackedRouteShortNames,
               ],
             )
       if (routeId && routeValidation.rows.length === 0) {
@@ -96,6 +109,9 @@ export function createDelayRiskHandler({
                AND ($2::text IS NULL OR current_stop_id = $2)
                AND retrieved_at >= $3 AND retrieved_at <= $4
                AND latitude BETWEEN $5 AND $6 AND longitude BETWEEN $7 AND $8
+               AND route_id IN (
+                 SELECT route_id FROM static_routes WHERE short_name = ANY($9::text[])
+               )
                AND speed_mps IS NOT NULL
              ORDER BY retrieved_at DESC LIMIT 100`,
             [
@@ -107,6 +123,7 @@ export function createDelayRiskHandler({
               corkServiceBounds.north,
               corkServiceBounds.west,
               corkServiceBounds.east,
+              trackedRouteShortNames,
             ],
           ),
           database.query(
@@ -114,9 +131,18 @@ export function createDelayRiskHandler({
              WHERE ($1::text IS NULL OR route_id = $1)
                AND ($2::text IS NULL OR stop_id = $2)
                AND retrieved_at >= $3 AND retrieved_at <= $4
+               AND route_id IN (
+                 SELECT route_id FROM static_routes WHERE short_name = ANY($5::text[])
+               )
                AND delay_seconds IS NOT NULL
              ORDER BY retrieved_at DESC LIMIT 100`,
-            [routeParameter, stopParameter, currentSince, currentTime.toISOString()],
+            [
+              routeParameter,
+              stopParameter,
+              currentSince,
+              currentTime.toISOString(),
+              trackedRouteShortNames,
+            ],
           ),
           database.query(
             `SELECT COUNT(speed_mps)::integer AS sample_count, AVG(speed_mps) AS average_speed_mps
@@ -127,6 +153,9 @@ export function createDelayRiskHandler({
                AND EXTRACT(DOW FROM observed_at AT TIME ZONE 'Europe/Dublin') = $5
                AND EXTRACT(HOUR FROM observed_at AT TIME ZONE 'Europe/Dublin') = $6
                AND latitude BETWEEN $7 AND $8 AND longitude BETWEEN $9 AND $10
+               AND route_id IN (
+                 SELECT route_id FROM static_routes WHERE short_name = ANY($11::text[])
+               )
                AND speed_mps IS NOT NULL`,
             [
               routeParameter,
@@ -139,6 +168,7 @@ export function createDelayRiskHandler({
               corkServiceBounds.north,
               corkServiceBounds.west,
               corkServiceBounds.east,
+              trackedRouteShortNames,
             ],
           ),
           database.query(
@@ -150,6 +180,9 @@ export function createDelayRiskHandler({
                AND observed_at >= $3 AND observed_at < $4
                AND EXTRACT(DOW FROM observed_at AT TIME ZONE 'Europe/Dublin') = $5
                AND EXTRACT(HOUR FROM observed_at AT TIME ZONE 'Europe/Dublin') = $6
+               AND route_id IN (
+                 SELECT route_id FROM static_routes WHERE short_name = ANY($7::text[])
+               )
                AND delay_seconds IS NOT NULL`,
             [
               routeParameter,
@@ -158,6 +191,7 @@ export function createDelayRiskHandler({
               currentSince,
               timeOfDay.dayOfWeek,
               timeOfDay.hour,
+              trackedRouteShortNames,
             ],
           ),
           database.query(
@@ -166,8 +200,35 @@ export function createDelayRiskHandler({
              WHERE retrieved_at >= $3 AND retrieved_at <= $4
                AND (($1::text IS NOT NULL AND route_ids @> ARRAY[$1::text])
                  OR ($2::text IS NOT NULL AND stop_ids @> ARRAY[$2::text]))
+               AND (
+                 route_ids && ARRAY(
+                   SELECT route_id FROM static_routes WHERE short_name = ANY($5::text[])
+                 )
+                 OR stop_ids && ARRAY(
+                   SELECT stop_id FROM static_stops
+                   WHERE stop_id IN (
+                     SELECT times.stop_id
+                     FROM static_stop_times AS times
+                     JOIN static_trips AS trips ON trips.trip_id = times.trip_id
+                     JOIN static_routes AS routes ON routes.route_id = trips.route_id
+                     WHERE routes.short_name = ANY($5::text[])
+                   )
+                 )
+                 OR trip_ids && ARRAY(
+                   SELECT trip_id FROM static_trips
+                   WHERE route_id IN (
+                     SELECT route_id FROM static_routes WHERE short_name = ANY($5::text[])
+                   )
+                 )
+               )
              ORDER BY retrieved_at DESC LIMIT 20`,
-            [routeParameter, stopParameter, currentSince, currentTime.toISOString()],
+            [
+              routeParameter,
+              stopParameter,
+              currentSince,
+              currentTime.toISOString(),
+              trackedRouteShortNames,
+            ],
           ),
           database.query(
             `SELECT completed_at, status FROM ingestion_runs

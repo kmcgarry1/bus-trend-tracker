@@ -37,11 +37,23 @@ test('current data API returns fresh, Cork-scoped vehicles, routes, stops, and a
   try {
     await database.query(
       'INSERT INTO static_routes (route_id, short_name, long_name, route_type) VALUES ($1, $2, $3, $4)',
-      ['route-1', '1', 'Cork route', '3'],
+      ['route-1', '206', 'Cork route', '3'],
+    )
+    await database.query(
+      'INSERT INTO static_routes (route_id, short_name, long_name, route_type) VALUES ($1, $2, $3, $4)',
+      ['route-2', '215', 'Untracked Cork route', '3'],
     )
     await database.query(
       'INSERT INTO static_stops (stop_id, name, latitude, longitude) VALUES ($1, $2, $3, $4)',
       ['stop-1', 'Cork stop', 51.898, -8.47],
+    )
+    await database.query(
+      'INSERT INTO static_trips (trip_id, route_id) VALUES ($1, $2)',
+      ['trip-1', 'route-1'],
+    )
+    await database.query(
+      `INSERT INTO static_stop_times (trip_id, stop_id, stop_sequence)
+       VALUES ('trip-1', 'stop-1', 1)`,
     )
     await database.query(
       `INSERT INTO ingestion_runs (run_id, started_at, completed_at, status, feed_health)
@@ -54,6 +66,14 @@ test('current data API returns fresh, Cork-scoped vehicles, routes, stops, and a
         observed_at, retrieved_at, latitude, longitude, speed_mps, current_stop_id
       ) VALUES ('vehicle:bus-1', $1, 'bus-1', 'entity-1', 'trip-1', 'route-1',
                 $1, $1, 51.898, -8.47, 5.2, 'stop-1')`,
+      [now.toISOString()],
+    )
+    await database.query(
+      `INSERT INTO vehicle_observations (
+        vehicle_key, capture_window_start, vehicle_id, feed_entity_id, trip_id, route_id,
+        observed_at, retrieved_at, latitude, longitude, speed_mps
+      ) VALUES ('vehicle:untracked', $1, 'bus-2', 'entity-2', 'trip-other', 'route-2',
+                $1, $1, 51.898, -8.47, 5.2)`,
       [now.toISOString()],
     )
     await database.query(
@@ -195,4 +215,58 @@ test('stop history requires a known in-area stop and reports empty coverage', as
   assert.equal(response.statusCode, 200)
   assert.equal(response.body.coverage.sampleCount, 0)
   assert.equal(response.body.freshness, 'unavailable')
+})
+
+test('history excludes untracked route observations and stops', async () => {
+  const database = await createDatabase()
+  try {
+    await database.query(
+      `INSERT INTO static_routes (route_id, short_name, route_type) VALUES
+       ('tracked-route', '206', '3'),
+       ('untracked-route', '215', '3')`,
+    )
+    await database.query(
+      `INSERT INTO static_stops (stop_id, name, latitude, longitude) VALUES
+       ('tracked-stop', 'Tracked stop', 51.898, -8.47),
+       ('untracked-stop', 'Untracked stop', 51.897, -8.48)`,
+    )
+    await database.query(
+      `INSERT INTO static_trips (trip_id, route_id) VALUES
+       ('tracked-trip', 'tracked-route'),
+       ('untracked-trip', 'untracked-route')`,
+    )
+    await database.query(
+      `INSERT INTO static_stop_times (trip_id, stop_id, stop_sequence) VALUES
+       ('tracked-trip', 'tracked-stop', 1),
+       ('untracked-trip', 'untracked-stop', 1)`,
+    )
+    await database.query(
+      `INSERT INTO vehicle_observations (
+        vehicle_key, capture_window_start, feed_entity_id, trip_id, route_id,
+        observed_at, retrieved_at, latitude, longitude, speed_mps
+      ) VALUES
+       ('vehicle:bus-1', $1, 'tracked-entity', 'tracked-trip', 'tracked-route',
+        $1, $1, 51.898, -8.47, 5),
+       ('vehicle:bus-1', $2, 'untracked-entity', 'untracked-trip', 'untracked-route',
+        $2, $2, 51.898, -8.47, 1)`,
+      [now.toISOString(), new Date(now.getTime() - 60_000).toISOString()],
+    )
+    const handler = createHistoryHandler({
+      getDatabase: () => database,
+      now: () => now,
+    })
+
+    const busResponse = await callHandler(handler, {
+      query: { kind: 'bus', id: 'vehicle:bus-1', range: '24h' },
+    })
+    assert.equal(busResponse.statusCode, 200)
+    assert.deepEqual(busResponse.body.points.map((point) => point.routeId), ['tracked-route'])
+
+    const stopResponse = await callHandler(handler, {
+      query: { kind: 'stop', id: 'untracked-stop', range: '24h' },
+    })
+    assert.equal(stopResponse.statusCode, 404)
+  } finally {
+    await database.close()
+  }
 })

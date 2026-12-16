@@ -2,13 +2,13 @@
 
 ## Purpose
 
-This capability preserves a compact history of Cork bus activity so users can compare vehicle and stop performance over time and see cautious, evidence-backed indications of emerging delays.
+This capability preserves a compact history of Cork bus activity on routes 206, 207, 216, 219, 220, and 223 so users can compare vehicle and stop performance over time and see cautious, evidence-backed indications of emerging delays.
 
 ## ADDED Requirements
 
 ### Requirement: Scheduled observations are recorded
 
-The system SHALL record timestamped Cork bus observations from the configured TFI realtime feeds independently of whether a rider has the dashboard open.
+The system SHALL record timestamped Cork bus observations for the tracked route short names 206, 207, 216, 219, 220, and 223 from the configured TFI realtime feeds independently of whether a rider has the dashboard open.
 
 #### Scenario: Scheduled collection succeeds
 
@@ -26,12 +26,21 @@ The system SHALL preserve previously collected history when an upstream collecti
 
 ### Requirement: Bus and stop history can be compared
 
-The system SHALL provide historical views that can be queried by bus or stop over a selected time range and SHALL identify the time range and sample coverage.
+The system SHALL provide historical views for tracked buses and Cork stops served by tracked routes over a selected time range and SHALL identify the time range and sample coverage.
 
 #### Scenario: User views a bus's recent history
 
 - **WHEN** a user selects a bus and a supported time range
 - **THEN** the dashboard shows the available observations or summarized performance for that bus and the selected period
+
+### Requirement: Historical data stays within the tracked routes
+
+The system SHALL restrict stored observations, bus/stop histories, and delay-risk evidence to the tracked route short names 206, 207, 216, 219, 220, and 223 and their Cork stops.
+
+#### Scenario: History is requested for an untracked route
+
+- **WHEN** a user requests history or delay-risk data associated with an untracked route
+- **THEN** the system does not return observations or estimates for that route
 
 ### Requirement: Stored history is bounded
 

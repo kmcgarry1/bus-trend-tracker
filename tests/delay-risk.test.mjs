@@ -98,11 +98,19 @@ test('delay-risk API validates Cork scope and returns a Dublin time-of-day estim
   try {
     await database.query(
       'INSERT INTO static_routes (route_id, short_name, route_type) VALUES ($1, $2, $3)',
-      ['route-1', '1', '3'],
+      ['route-1', '206', '3'],
     )
     await database.query(
       'INSERT INTO static_stops (stop_id, name, latitude, longitude) VALUES ($1, $2, $3, $4)',
       ['stop-1', 'Cork stop', 51.898, -8.47],
+    )
+    await database.query(
+      'INSERT INTO static_trips (trip_id, route_id) VALUES ($1, $2)',
+      ['trip-1', 'route-1'],
+    )
+    await database.query(
+      `INSERT INTO static_stop_times (trip_id, stop_id, stop_sequence)
+       VALUES ('trip-1', 'stop-1', 1)`,
     )
     await database.query(
       `INSERT INTO ingestion_runs (run_id, started_at, completed_at, status)
@@ -164,6 +172,25 @@ test('delay-risk API validates Cork scope and returns a Dublin time-of-day estim
     assert.equal(response.body.timeOfDay.hour, 17)
     assert.equal(response.body.feedFreshness, 'fresh')
     assert.match(response.body.explanation, /not proof/)
+  } finally {
+    await database.close()
+  }
+})
+
+test('delay-risk API rejects routes outside the tracked route allowlist', async () => {
+  const database = new PGlite()
+  await applyMigrations(database, await loadSqlMigrations())
+  try {
+    await database.query(
+      'INSERT INTO static_routes (route_id, short_name, route_type) VALUES ($1, $2, $3)',
+      ['untracked-route', '215', '3'],
+    )
+    const handler = createDelayRiskHandler({
+      getDatabase: () => database,
+      now: () => now,
+    })
+    const response = await callHandler(handler, { routeId: 'untracked-route' })
+    assert.equal(response.statusCode, 404)
   } finally {
     await database.close()
   }

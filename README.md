@@ -1,6 +1,6 @@
 # Cork Bus Trend Tracker
 
-A Vue dashboard for current TFI bus activity in Cork, with historical views by bus and stop and evidence-based delay-risk indicators.
+A Vue dashboard for current TFI bus activity on Cork routes 206, 207, 216, 219, 220, and 223, with historical views by bus and stop and evidence-based delay-risk indicators.
 
 ## Local development
 
@@ -21,7 +21,7 @@ npm run build
 
 ## Data and deployment
 
-The collector is intended to run every five minutes from GitHub Actions and store Cork-scoped records in Neon Postgres. Detailed observations are retained for 30 days; compact daily summaries are retained for one year. Configure the database and NTA credentials as GitHub Actions secrets for collection and as server-side Vercel environment variables where needed. Do not commit `.env.local`.
+The collector is intended to run every five minutes from GitHub Actions and store Cork-scoped records for routes 206, 207, 216, 219, 220, and 223 in Neon Postgres. Vehicle observations use five-minute capture windows; stop-arrival detail is sampled at most once per trip (or fallback vehicle/feed entity) per 15-minute window. Detailed observations are retained for 30 days; compact daily summaries are retained for one year. Configure the database and NTA credentials as GitHub Actions secrets for collection and as server-side Vercel environment variables where needed. Do not commit `.env.local`.
 
 The map uses OpenStreetMap tiles through MapLibre and must retain visible attribution. Display feed freshness and the collection time; historical associations are indicators, not proof of a delay's cause. Verify TFI/NTA subscription terms and current free-tier quotas before enabling hosted collection.
 
@@ -31,7 +31,7 @@ See [history and delay-risk API details](./docs/history-and-risk.md) for query p
 
 ## API and data behavior
 
-- `GET /api/current` returns Cork-scoped vehicles, stops, routes, alerts, and collection freshness.
+- `GET /api/current` returns Cork-scoped vehicles, stops, routes, alerts, and collection freshness for the six tracked routes.
 - `GET /api/history?kind=bus|stop&id=…&range=24h|7d|30d|1y` returns bounded observations, timestamps, and sample coverage.
 - `GET /api/delay-risk` provides an explainable heuristic with confidence and evidence; it is not an arrival-time prediction or proof of cause.
 - Keep detailed observations for 30 days and daily summaries for one year. Do not extend retention without checking the configured database budget.
